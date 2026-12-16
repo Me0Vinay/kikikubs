@@ -1,0 +1,36 @@
+// Interaction checks with a small DOM fixture; no browser or messages are opened.
+const vm = require('node:vm');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const make = (dataset={}) => ({dataset, attrs:{}, events:{}, hidden:false, children:[], textContent:'', style:{values:{},setProperty(k,v){this.values[k]=v}},classList:{toggle(){},remove(){},add(){}},getBoundingClientRect(){return {left:0,top:0,width:100,height:100}}, setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},addEventListener(k,v){this.events[k]=v},replaceChildren(...v){this.children=v},append(...v){this.children.push(...v)}});
+const toggle=make(),nav=make(),form=make(),status=make(),filterStatus=make();
+toggle.attrs['aria-expanded']='false';
+const filters=['All projects','Character plush','Event mascots','Brand merchandise'].map(filter=>make({filter}));
+const cards=['Character plush','Event mascots','Brand merchandise'].map(category=>make({category}));
+const selectors={'.menu-toggle':toggle,'#navigation':nav,'#quote-form':form,'#form-status':status,'#filter-status':filterStatus};
+const viewImage=make(),viewCaption=make(),motionButton=make(),surface=make();
+const views=['Front','Side','Back'].map((label,i)=>make({plushView:['blue-peacock','blue-peacock-view-1','blue-peacock-view-2'][i],viewLabel:label}));
+const showcase={querySelector:s=>s==='.view-plush'?viewImage:viewCaption,querySelectorAll:()=>views};
+views.forEach(button=>button.closest=()=>showcase);
+const groups={'[data-filter]':filters,'[data-category]':cards,'[data-plush-view]':views,'.motion-toggle':[motionButton],'.hero-photo, .project-card .project-image, .plush-turntable':[surface]};
+const document={body:make(),events:{},querySelector:s=>selectors[s],querySelectorAll:s=>groups[s]||[],addEventListener(k,v){this.events[k]=v},createElement:()=>make(),createTextNode:v=>v};
+let opened='';
+const reduced={matches:false,addEventListener(k,fn){this.change=fn}},pointer={matches:true,addEventListener(k,fn){this.change=fn}};
+const window={location:{href:''},open:u=>{opened=u},matchMedia:q=>q.includes('reduced-motion')?reduced:pointer};
+class FormData {get(k){return ({name:'Test & Co',email:'test@example.com',company:'Example',type:'Mascot',quantity:'200',destination:'Delhi, India',date:'',message:'A blue character with embroidered eyes.'})[k]}}
+vm.runInNewContext(fs.readFileSync('docs/assets/site.js','utf8'),{document,window,FormData,encodeURIComponent,requestAnimationFrame:fn=>{fn();return 1},cancelAnimationFrame(){}});
+toggle.events.click();assert.equal(toggle.attrs['aria-expanded'],'true');
+document.events.keydown({key:'Escape'});assert.equal(toggle.attrs['aria-expanded'],'false');
+filters[2].events.click();assert.deepEqual(cards.map(c=>c.hidden),[true,false,true]);
+filters[0].events.click();assert(cards.every(c=>!c.hidden));
+form.events.submit({preventDefault(){},currentTarget:form,submitter:{value:'whatsapp'}});
+assert(opened.startsWith('https://wa.me/919654181308?text='));assert(decodeURIComponent(opened).includes('Test & Co'));
+form.events.submit({preventDefault(){},currentTarget:form,submitter:{value:'email'}});
+assert(window.location.href.startsWith('mailto:vinay.me223@gmail.com?'));assert(decodeURIComponent(window.location.href).includes('Delhi, India'));
+views[2].events.click();assert.equal(viewImage.src,'assets/blue-peacock-view-2.webp');assert(viewImage.alt.includes('back view'));assert.equal(views[2].attrs['aria-pressed'],'true');assert.equal(views[0].attrs['aria-pressed'],'false');
+surface.events.pointermove({clientX:90,clientY:20,pointerType:'mouse'});assert.notEqual(surface.style.values['--tilt-y'],'0deg');
+surface.events.pointerleave();assert.equal(surface.style.values['--tilt-y'],'0deg');
+motionButton.events.click();assert.equal(motionButton.textContent,'Play magic');
+surface.events.pointermove({clientX:90,clientY:20,pointerType:'mouse'});assert.equal(surface.style.values['--tilt-y'],'0deg');
+reduced.matches=true;reduced.change();assert.equal(motionButton.textContent,'Motion reduced');assert.equal(motionButton.disabled,true);
+console.log('PASS: navigation, filtering, enquiry links, product angles, hover reset, pause and reduced-motion handling.');
